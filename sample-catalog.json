@@ -1,0 +1,10 @@
+[
+  {
+    "source": "lc",
+    "title": "Search Insert Position",
+    "url": "https://leetcode.com/problems/search-insert-position/",
+    "difficulty": "Easy",
+    "tags": ["Arrays", "Binary Search"],
+    "kind": "problem"
+  }
+]
