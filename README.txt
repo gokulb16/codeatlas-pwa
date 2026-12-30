@@ -8,11 +8,11 @@ The live app downloads the hourly public catalog and works offline after
 the cache is ready. No ChatGPT, account, or subscription is required.
 Internet is necessary to receive new catalog data.
 
-The GitHub Actions workflow schedules hourly refreshes of Codeforces,
-CSES and bounded public GitHub repository search (best effort). Five other
-sources have bundled metadata and manual imports, not automated full
-catalogs. See README.md for details. GitHub may delay scheduled runs;
-source failures keep the previous good catalog.
+The GitHub Actions workflow schedules hourly direct updates for Codeforces,
+CSES and GitHub, and community discovery for LeetCode, CodeChef, HackerRank,
+GeeksforGeeks and LinkedIn interview resources via the GitHub API. The latter
+five are NOT direct or complete provider catalogs. No target-site crawling.
+GitHub may delay scheduled runs; failures keep the previous good catalog.
 
 OPTIONAL LOCAL OFFLINE APP
 Extract the whole ZIP to a permanent folder. Double click START-CodeAtlas.cmd
