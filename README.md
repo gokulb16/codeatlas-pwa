@@ -11,7 +11,9 @@ The GitHub Actions workflow schedules a refresh at 23 minutes past every UTC hou
 - **Codeforces**: official public problemset API, problem names, URLs and tags. Easy/Medium/Hard are CodeAtlas's approximate rating bands (≤1200 / 1300–1900 / >1900); missing ratings are Unrated.
 - **CSES**: public task index, respecting robots.txt, with section tags and unrated tasks.
 - **GitHub**: a bounded public search for algorithm/data-structure repositories (up to 50 results per run), not every repository or coding problem.
-- **LeetCode, CodeChef, HackerRank, GeeksforGeeks, LinkedIn**: bundled curated links and manual import; no supported full public catalog adapter is configured. These are labeled Bundled only.
+- **LeetCode, CodeChef, HackerRank and GeeksforGeeks**: hourly community discovery through the official GitHub repositories API. Finds public repository resources and outbound problem links from permissively licensed README files, using only URLs and URL-derived titles (unrated). Does not fetch the target sites, copy problem statements, or claim a complete or verified catalog.
+- **LinkedIn**: hourly discovery of public GitHub repositories about LinkedIn coding interviews. It does not fetch LinkedIn posts, profiles or account data.
+- All five are labeled **Community updated**, not direct platform feeds. They retain bundled entries and manual import; discovery is bounded, and individual links are not verified against the target sites.
 
 Source failures retain the last successful snapshot and show stale/unavailable status. No login-required pages, protected problem statements, user solution histories or API keys are copied. GitHub scheduling is best effort and may be delayed or disabled according to its policies. Internet is required for new catalog data and external challenge pages. The bundled 198 links and 28 original exercises remain usable offline after caching.
 

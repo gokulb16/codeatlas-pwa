@@ -21,7 +21,14 @@ assert.ok(run("filtered().every(p=>p.tags.includes('Binary Search')||norm(p.titl
 run("saveItem(filtered()[0]); setManual(filtered()[0],'solved');");assert.ok(JSON.parse(memory.get('ca-saved')));assert.ok(Object.keys(JSON.parse(memory.get('ca-solved'))).length);
 run("showView('profiles')");assert.match(elements.get('profile-grid').innerHTML,/Import solved question links/);
 assert.equal(run("Object.keys(parseImported('lc','https://leetcode.com/problems/two-sum/ https://example.org/problems/x')).length"),1);
-assert.ok(run("applyHourlySnapshot({version:1,generatedAt:'2026-12-30T18:00:00Z',sources:{cf:{status:'updated',rows:[{id:'cf:test',source:'cf',title:'Fixture',url:'https://codeforces.com/problemset/problem/99999/A',difficulty:'Easy',tags:['Binary Search'],kind:'problem'}]}}})"));assert.ok(run("allItems().some(x=>x.id==='cf:test')"));assert.match(html,/id="practice-view"/);assert.match(html,/id="ai-view"/);
+assert.ok(run("applyHourlySnapshot({version:1,generatedAt:'2026-12-30T18:00:00Z',sources:{cf:{status:'updated',rows:[{id:'cf:test',source:'cf',title:'Fixture',url:'https://codeforces.com/problemset/problem/99999/A',difficulty:'Easy',tags:['Binary Search'],kind:'problem'}]}}})"));assert.ok(run("allItems().some(x=>x.id==='cf:test')"));run(`applyHourlySnapshot({version:1,generatedAt:'2026-12-30T18:01:00Z',sources:{
+ lc:{status:'community',detail:'GitHub community discovery, not direct',rows:[{id:'lc:two-sum',source:'lc',title:'Two Sum',url:'https://leetcode.com/problems/two-sum/',difficulty:'Unrated',tags:[],kind:'problem',origin:'Community link · example/repo'},{id:'lc:community:example/repo',source:'lc',title:'example/repo',url:'https://github.com/example/repo',difficulty:'Resource',tags:[],kind:'resource',origin:'Community repository · GitHub'}]},
+ li:{status:'community',rows:[{id:'li:community:example/repo',source:'li',title:'example/repo',url:'https://github.com/example/repo',difficulty:'Resource',tags:[],kind:'resource',origin:'Community repository · GitHub'}]}
+}})`);
+assert.equal(run("allItems().find(x=>x.source==='lc'&&x.title==='Two Sum').difficulty"),'Easy');
+assert.equal(run("allItems().filter(x=>x.url==='https://github.com/example/repo').length"),2);
+run("renderLiveStatus()");assert.match(elements.get('live-status').innerHTML,/Community updated/);
+assert.match(html,/id="practice-view"/);assert.match(html,/id="ai-view"/);
 assert.equal([...fs.readFileSync(new URL('practice.js',app),'utf8').matchAll(/^\['[^']+','[^']+','(?:Easy|Medium|Hard)'/gm)].length,28);
 const sw=fs.readFileSync(new URL('sw.js',app),'utf8');
 const handlers={};let assets,claimed=false;

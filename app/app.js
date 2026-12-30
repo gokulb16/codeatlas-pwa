@@ -153,8 +153,8 @@ function allItems(){
  if(renderMemo)return renderMemo;const m=new Map(),byurl=new Map();
  for(const p of [...catalog,...storage.custom,...Object.values(storage.saved),...Object.values(storage.solved),...syncedRows(),...Object.values(fullCatalog).flatMap(x=>x.rows||[]),...Object.values(liveBySource).flat(),...github]){
   if(!p?.id||!safeURL(p.url))continue;
-  const key=questionKey(p.source,p.url)||canonicalUrl(p.url),old=byurl.get(key);
-  const metadata=old&&/history/i.test(p.origin)?{...p,...old}:p;
+  const key=questionKey(p.source,p.url)||(p.kind==='resource'?p.source+':':'')+canonicalUrl(p.url),old=byurl.get(key);
+  const metadata=old&&(/history/i.test(p.origin)||/^Community link/.test(p.origin))?{...p,...old}:p;
   const entry={...metadata,id:old?.id||p.id,providerMatch:p.providerMatch||old?.providerMatch||'',searchText:p.searchText||old?.searchText||'',tags:normalizeTags([...(old?.tags||[]),...(p.tags||[])])};
   byurl.set(key,entry);m.set(entry.id,entry);
  }
@@ -234,7 +234,7 @@ function doSearch(q){
  query=q.trim().slice(0,150);$('#search').value=query;const p=parse(query);$('#difficulty').value=p.difficulty;$('#type-filter').value='';selected=p.platform;limit=50;$('#progress-filter').value='';showView('explore');document.querySelector('.results-section').scrollIntoView({behavior:'smooth',block:'start'});
 }
 let hourlySnapshot=null,hourlyCached=false,hourlyLoading=false,hourlyError=false,hourlyLastCheck=0;
-const hourlyLabels={updated:'Updated',stale:'Last good snapshot',unavailable:'Unavailable',bundled:'Bundled only'};
+const hourlyLabels={updated:'Updated',community:'Community updated',stale:'Last good snapshot',unavailable:'Unavailable',bundled:'Bundled only'};
 function renderLiveStatus(){
  const root=$('#live-status');if(!root)return;const counts={};for(const p of allItems())counts[p.source]=(counts[p.source]||0)+1;
  root.innerHTML=sources.map(s=>{let info=hourlySnapshot?.sources?.[s.id];let label=hourlyLabels[info?.status]||'Bundled only';return '<div class="live-source" title="'+esc(info?.detail||'Starter index')+'">'+mark(s.id)+'<span><b>'+esc(s.name)+'</b><small>'+(counts[s.id]||0)+' entries · '+esc(label)+'</small></span></div>'}).join('');
@@ -242,7 +242,7 @@ function renderLiveStatus(){
 function renderHourly(){
  const stamp=hourlySnapshot?.generatedAt,good=stamp&&!Number.isNaN(Date.parse(stamp));
  const label=hourlyLoading?'Checking public catalog…':good?(hourlyCached||hourlyError?'Cached public catalog':'Hourly public catalog'):'Starter catalog';
- const description=good?'Last server refresh: '+new Date(stamp).toLocaleString()+(hourlyCached||hourlyError?' · Offline or fetch unavailable.':' · GitHub Actions schedules hourly refreshes.'):'Public refresh has not completed yet. The bundled catalog and practice lab still work offline.';
+ const description=good?'Last server refresh: '+new Date(stamp).toLocaleString()+(hourlyCached||hourlyError?' · Offline or fetch unavailable.':' · GitHub Actions schedules hourly refreshes (direct feeds or labeled community discovery).'):'Public refresh has not completed yet. The bundled catalog and practice lab still work offline.';
  $('#hourly-banner').innerHTML='<div><strong>'+esc(label)+'</strong></div><p>'+esc(description)+'</p>';
 }
 function applyHourlySnapshot(s,cached=false){
