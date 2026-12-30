@@ -1,0 +1,61 @@
+name: Hourly CodeAtlas catalog and Pages
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'app/catalog-snapshot.json'
+permissions:
+  contents: read
+concurrency:
+  group: codeatlas-pages
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      pages: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate catalog adapters
+        run: python3 scripts/test_refresh.py
+      - name: Refresh public metadata
+        run: python3 scripts/refresh_catalog.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Commit public catalog
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/catalog-snapshot.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh public CodeAtlas catalog"
+            git push origin HEAD:main
+          fi
+      - name: Build versioned PWA
+        run: |
+          python3 scripts/prepare_pages.py
+          node --check dist/app.js
+          node --check dist/sw.js
+          node --check dist/local-ai.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    needs: refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
