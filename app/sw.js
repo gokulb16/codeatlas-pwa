@@ -4,7 +4,7 @@ const ROOT=new URL('./',self.location.href);
 const ASSETS=['./','./index.html','./style.css','./catalog.js','./app.js','./practice.js','./local-ai.js','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png','./catalog-snapshot.json'];
 const absolute=p=>new URL(p,ROOT).href;
 const FEED=absolute('./catalog-snapshot.json');
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(absolute))).then(()=>self.skipWaiting())));
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(p=>new Request(absolute(p),{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>(k.startsWith('codeatlas-hourly-')||k.startsWith('codeatlas-offline-'))&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
  const u=new URL(e.request.url);

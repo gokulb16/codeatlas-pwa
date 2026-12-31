@@ -17,6 +17,7 @@ const run=s=>vm.runInContext(s,context);
 assert.equal(elements.get('stat-count').textContent,180+run('officialSeed.length'));
 assert.equal(run('officialSeed.length'),2304);
 assert.equal(elements.get('source-count').textContent,13);
+assert.equal(elements.get('stat-platforms').textContent,13);
 assert.equal(run('catalog.length'),198);
 run("doSearch('Binary Search')");assert.match(elements.get('results-title').textContent,/Binary Search/);assert.ok(run('filtered().length')>0);
 assert.ok(run("filtered().every(p=>p.tags.includes('Binary Search')||norm(p.title).includes('binary search'))"));
@@ -47,9 +48,9 @@ assert.equal(run("allItems().filter(p=>p.source==='ex').length"),1);assert.match
 assert.equal([...fs.readFileSync(new URL('practice.js',app),'utf8').matchAll(/^\['[^']+','[^']+','(?:Easy|Medium|Hard)'/gm)].length,28);
 const sw=fs.readFileSync(new URL('sw.js',app),'utf8');
 const handlers={};let assets,claimed=false;
-const swCtx=vm.createContext({self:{location:{origin:'https://example.github.io',href:'https://example.github.io/codeatlas/sw.js'},addEventListener:(n,f)=>handlers[n]=f,skipWaiting:()=>Promise.resolve(),clients:{claim(){claimed=true;return Promise.resolve()}}},caches:{open:async()=>({addAll:async a=>{assets=a},match:async p=>({path:p,offline:true})}),keys:async()=>[],delete:async()=>true},fetch:()=>{throw Error('Offline')},URL,Promise});
+const swCtx=vm.createContext({self:{location:{origin:'https://example.github.io',href:'https://example.github.io/codeatlas/sw.js'},addEventListener:(n,f)=>handlers[n]=f,skipWaiting:()=>Promise.resolve(),clients:{claim(){claimed=true;return Promise.resolve()}}},caches:{open:async()=>({addAll:async a=>{assets=a},match:async p=>({path:p,offline:true})}),keys:async()=>[],delete:async()=>true},fetch:()=>{throw Error('Offline')},URL,Request,Promise});
 vm.runInContext(sw,swCtx);
-let work;handlers.install({waitUntil:x=>work=x});await work;assert.equal(assets.length,12);for(const f of assets){const relative=new URL(f).pathname.replace('/codeatlas/','');if(relative)assert.ok(fs.existsSync(new URL(relative,app)));}
+let work;handlers.install({waitUntil:x=>work=x});await work;assert.equal(assets.length,12);for(const f of assets){assert.equal(f.cache,'reload');const relative=new URL(f.url).pathname.replace('/codeatlas/','');if(relative)assert.ok(fs.existsSync(new URL(relative,app)));}
 handlers.activate({waitUntil:x=>work=x});await work;assert.ok(claimed);
 handlers.fetch({request:{url:'https://example.github.io/codeatlas/',method:'GET',mode:'navigate'},respondWith:x=>work=x});assert.equal((await work).offline,true);
 let intercepted=false;handlers.fetch({request:{url:'http://127.0.0.1:11434/api/tags',method:'GET'},respondWith:()=>intercepted=true});assert.equal(intercepted,false);
