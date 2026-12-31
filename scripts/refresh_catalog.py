@@ -5,6 +5,8 @@ import json
 import os
 import pathlib
 import re
+import time
+import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -15,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT = ROOT / "app/catalog-snapshot.json"
 UA = "CodeAtlasCatalog/1.0 (public metadata index; contact repository maintainer)"
-SOURCE_NAMES = {"lc":"LeetCode","cc":"CodeChef","hr":"HackerRank","cf":"Codeforces","gfg":"GeeksforGeeks","gh":"GitHub","li":"LinkedIn","cs":"CSES"}
+SOURCE_NAMES = {"lc":"LeetCode","cc":"CodeChef","hr":"HackerRank","cf":"Codeforces","gfg":"GeeksforGeeks","gh":"GitHub","li":"LinkedIn","cs":"CSES","dm":"DMOJ","yu":"yukicoder","ex":"Exercism","yl":"Library Checker","pe":"Project Euler"}
 TAG_MAP = {"dp":"Dynamic Programming","binary search":"Binary Search","data structures":"Data Structures","math":"Math","greedy":"Greedy","graphs":"Graphs","trees":"Trees","strings":"Strings","sortings":"Sorting","dfs and similar":"DFS","two pointers":"Two Pointers","bitmasks":"Bit Manipulation","number theory":"Number Theory","hashing":"Hashing","brute force":"Brute Force","combinatorics":"Math","shortest paths":"Shortest Path","dsu":"Union Find"}
 CSES_TAGS = {"sorting and searching":["Sorting","Arrays"],"dynamic programming":["Dynamic Programming"],"graph algorithms":["Graphs"],"range queries":["Segment Trees","Arrays"],"tree algorithms":["Trees"],"mathematics":["Math"],"string algorithms":["Strings"],"geometry":["Math"],"introductory problems":["Math"],"advanced techniques":["Data Structures"],"bitwise operations":["Bit Manipulation"],"construction problems":["Greedy"]}
 def now():
@@ -170,13 +172,183 @@ def community(source, data=None, readme_fetch=None):
             if len(found)>=2000:break
     return list(found.values())[:2000]
 
-ADAPTERS={"cf":codeforces,"cs":cses,"gh":github,**{k:(lambda source=k:community(source)) for k in COMMUNITY_QUERIES}}
+# Official first-party metadata feeds; no statements, submissions or account data.
+EXERCISM_TRACKS = {
+    "python":"Python","c":"C","cpp":"C++","java":"Java","javascript":"JavaScript",
+    "typescript":"TypeScript","csharp":"C#","go":"Go","rust":"Rust","ruby":"Ruby",
+    "swift":"Swift","kotlin":"Kotlin","php":"PHP","bash":"Bash","elixir":"Elixir","haskell":"Haskell"
+}
+EXERCISE_TAGS = {
+    "lists":"Arrays","arrays":"Arrays","slices":"Arrays","strings":"Strings",
+    "maps":"Hashing","dicts":"Hashing","dictionaries":"Hashing","sets":"Hashing",
+    "for-loops":"Loops","while-loops":"Loops","conditionals":"Conditionals",
+    "classes":"Classes and Objects","classes-and-objects":"Classes and Objects",
+    "functions":"Functions","recursion":"Recursion","sorting":"Sorting",
+}
+DIRECT_DETAILS = {
+    "dm":"Official DMOJ public API v2, all returned public pages; difficulty based on approximate problem-point bands.",
+    "yu":"Official yukicoder public problem-list API; titles may be in Japanese; star ratings mapped to difficulty bands.",
+    "ex":"Official Exercism track manifests via GitHub. Active practice and concept exercises across 16 selected language tracks; not every Exercism track.",
+    "yl":"Official Library Checker category manifest via GitHub; names derived from problem IDs, difficulty unrated.",
+    "pe":"Project Euler public archive and recent problem links, respecting robots.txt; titles only, unrated."
+}
+def repo_manifest(repo, path):
+    result=github_json("/repos/"+repo+"/contents/"+path)
+    if result.get("encoding")!="base64" or not isinstance(result.get("content"),str):
+        raise ValueError("invalid official manifest")
+    return base64.b64decode(result["content"]).decode("utf8")
+
+def exercism_track(track, data):
+    if data.get("slug")!=track or not data.get("active") or not isinstance(data.get("exercises"),dict):
+        raise ValueError("invalid or inactive Exercism track")
+    rows=[]
+    for kind in ("practice","concept"):
+        entries=data["exercises"].get(kind,[])
+        if not isinstance(entries,list):raise ValueError("invalid exercise list")
+        for ex in entries:
+            if ex.get("status","active") not in ("active","beta"):continue
+            slug=ex.get("slug","");name=ex.get("name")
+            if not isinstance(slug,str) or not re.fullmatch(r"[a-z0-9-]+",slug) or not isinstance(name,str) or not name.strip():continue
+            d=ex.get("difficulty")
+            level="Unrated" if not isinstance(d,(int,float)) or not 1<=d<=10 else "Easy" if d<=3 else "Medium" if d<=7 else "Hard"
+            concepts=ex.get("practices" if kind=="practice" else "concepts",[])
+            tags=[EXERCISM_TRACKS[track]]+[EXERCISE_TAGS.get(t,t.replace("-"," ").title()) for t in concepts if isinstance(t,str)]
+            if kind=="concept":tags.append("Programming Fundamentals")
+            item=row("ex",track+":"+slug,name,f"https://exercism.org/tracks/{track}/exercises/{slug}",tags,level)
+            item["origin"]="Official Exercism catalog · "+EXERCISM_TRACKS[track]
+            rows.append(item)
+    if not rows:raise ValueError("empty Exercism track")
+    return rows
+
+def exercism(fetch=None):
+    fetch=fetch or (lambda track:json.loads(repo_manifest("exercism/"+track,"config.json")))
+    rows=[]
+    for track in EXERCISM_TRACKS:
+        rows.extend(exercism_track(track,fetch(track)))
+    return rows
+
+LIBRARY_TAGS={"Sample":["Math"],"Data Structure":["Data Structures"],"Graph":["Graphs"],"Tree":["Trees"],
+              "Convolution":["Math"],"Number Theory":["Number Theory","Math"],"Polynomial":["Math"],
+              "Set Power Series":["Math"],"Enumerative Combinatorics":["Math"],"Linear Algebra":["Matrix","Math"],
+              "String":["Strings"],"Geometry":["Math","Geometry"],"Big Integer":["Math"]}
+def library_checker(data=None):
+    data=data if data is not None else repo_manifest("yosupo06/library-checker-problems","categories.toml")
+    parsed=tomllib.loads(data)
+    rows=[]
+    for group in parsed["categories"]:
+        category=group["name"]
+        for slug in group["problems"]:
+            if not isinstance(slug,str) or not re.fullmatch(r"[a-z0-9_]+",slug):continue
+            tags=LIBRARY_TAGS.get(category,[category])
+            item=row("yl",slug,slug.replace("_"," ").title(),f"https://judge.yosupo.jp/problem/{slug}",tags)
+            item["origin"]="Official Library Checker catalog"
+            rows.append(item)
+    if not rows:raise ValueError("empty Library Checker manifest")
+    return rows
+
+def dmoj(fetch=None, pace=None):
+    if fetch is None:
+        fetch=lambda page:json.loads(request("https://dmoj.ca/api/v2/problems?"+urllib.parse.urlencode({"page":page})))
+        pace=pace or (lambda:time.sleep(1))
+    pace=pace or (lambda:None)
+    rows=[];seen=set();started=time.monotonic()
+    for page in range(1,41):  # bounded, fail rather than publish a truncated catalog
+        if time.monotonic()-started>180:raise TimeoutError("DMOJ pagination deadline")
+        if page>1:pace()
+        result=fetch(page)
+        if result.get("error") or not isinstance(result.get("data"),dict):raise ValueError("invalid DMOJ response")
+        data=result["data"];items=data.get("objects")
+        if data.get("page_index")!=page or not isinstance(items,list) or not isinstance(data.get("has_more"),bool):
+            raise ValueError("invalid DMOJ page")
+        for p in items:
+            code=p.get("code","");name=p.get("name")
+            if not isinstance(code,str) or not re.fullmatch(r"[a-zA-Z0-9_-]+",code) or not isinstance(name,str) or not name.strip():continue
+            if p.get("is_public") is False or p.get("is_organization_private") is True:continue
+            if code in seen:continue
+            seen.add(code)
+            points=p.get("points")
+            level="Unrated" if not isinstance(points,(int,float)) or points<0 else "Easy" if points<=5 else "Medium" if points<=15 else "Hard"
+            tags=[TAG_MAP.get(t.lower(),t) for t in p.get("types",[]) if isinstance(t,str)]
+            if isinstance(p.get("group"),str):tags.append(p["group"])
+            rows.append(row("dm",code,name,f"https://dmoj.ca/problem/{code}",tags,level))
+        if not data["has_more"]:
+            if not rows:raise ValueError("empty DMOJ feed")
+            return rows
+    raise ValueError("DMOJ page limit reached")
+
+def yukicoder(data=None):
+    data=data if data is not None else json.loads(request("https://yukicoder.me/api/v1/problems"))
+    if not isinstance(data,list):raise ValueError("invalid yukicoder feed")
+    rows=[]
+    for p in data:
+        num=p.get("No");title=p.get("Title")
+        if not isinstance(num,int) or num<=0 or p.get("IsPublic") is False or not isinstance(title,str) or not title.strip():continue
+        difficulty=p.get("Level",p.get("Difficulty"))
+        level="Unrated" if not isinstance(difficulty,(int,float)) or difficulty<=0 else "Easy" if difficulty<=2 else "Medium" if difficulty<=3.5 else "Hard"
+        tags=p.get("Tags",[])
+        if isinstance(tags,str):tags=[s.strip() for s in re.split(r"[,;]",tags) if s.strip()]
+        if not isinstance(tags,list):tags=[]
+        rows.append(row("yu",num,title,f"https://yukicoder.me/problems/no/{num}",tags,level))
+    if not rows:raise ValueError("empty yukicoder feed")
+    return rows
+
+class EulerParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True);self.link=None;self.rows=[]
+    def handle_starttag(self, tag, attrs):
+        if tag=="a":
+            href=dict(attrs).get("href","")
+            m=re.fullmatch(r"(?:https://projecteuler\.net/|/)?problem=(\d+)",href)
+            if m:self.link=(m.group(1),[])
+    def handle_data(self,data):
+        if self.link:self.link[1].append(data)
+    def handle_endtag(self,tag):
+        if tag=="a" and self.link:
+            key,parts=self.link;self.link=None
+            name=" ".join("".join(parts).split())
+            if name and not name.isdigit():
+                self.rows.append(row("pe",key,name,f"https://projecteuler.net/problem={key}",["Math"]))
+def euler_links(html):
+    parser=EulerParser();parser.feed(html);return parser.rows
+def project_euler(fetch=None,allowed=None,pace=None):
+    base="https://projecteuler.net/"
+    if fetch is None:
+        rp=urllib.robotparser.RobotFileParser()
+        try:rp.parse(request(base+"robots.txt").splitlines())
+        except urllib.error.HTTPError as e:
+            if e.code!=404:raise
+            rp.parse([])
+        allowed=lambda url:rp.can_fetch(UA,url)
+        fetch=lambda url:request(url,{"Accept":"text/html"})
+        pace=pace or (lambda:time.sleep(1))
+    allowed=allowed or (lambda url:True);pace=pace or (lambda:None)
+    def page(url):
+        if not allowed(url):raise PermissionError("robots.txt disallows metadata index")
+        results=euler_links(fetch(url))
+        if not results:raise ValueError("empty Project Euler archive page")
+        return results
+    recent=page(base+"recent")
+    # The recent list identifies the highest published problem number.
+    # Archives show the preceding problems in pages of 50; only index pages are read.
+    last=max(int(p["id"].split(":")[1]) for p in recent)
+    pages=max(1,(last-len(recent)+49)//50)
+    if pages>40:raise ValueError("Project Euler archive page limit reached")
+    rows=list(recent);started=time.monotonic()
+    for n in range(1,pages+1):
+        if time.monotonic()-started>180:raise TimeoutError("Project Euler pagination deadline")
+        pace()
+        rows.extend(page(base+"archives"+("" if n==1 else ";page="+str(n))))
+    found={p["url"]:p for p in rows}
+    if len(found)<last:raise ValueError("incomplete Project Euler archive")
+    return list(found.values())
+
+ADAPTERS={"cf":codeforces,"cs":cses,"gh":github,"dm":dmoj,"yu":yukicoder,"ex":exercism,"yl":library_checker,"pe":project_euler,**{k:(lambda source=k:community(source)) for k in COMMUNITY_QUERIES}}
 def load_previous():
     try:return json.loads(OUT.read_text())
     except (OSError,ValueError):return {"version":1,"sources":{},"generatedAt":None}
 def collect(previous, adapters=ADAPTERS):
     stamp=now();sources={};old=previous.get("sources",{})
-    with ThreadPoolExecutor(max_workers=8) as pool:
+    with ThreadPoolExecutor(max_workers=13) as pool:
         pending={k:pool.submit(fn) for k,fn in adapters.items()}
         for k in SOURCE_NAMES:
             was=old.get(k,{})
@@ -186,6 +358,7 @@ def collect(previous, adapters=ADAPTERS):
             try:
                 rows=pending[k].result()
                 by_url={r["url"]:r for r in rows}
+                if not by_url:raise ValueError("empty catalog")
                 if k in COMMUNITY_QUERIES:
                     problems=sum(x["kind"]=="problem" for x in by_url.values())
                     resources=len(by_url)-problems
@@ -194,7 +367,7 @@ def collect(previous, adapters=ADAPTERS):
                     if k=="li":detail="Hourly GitHub discovery of independently authored LinkedIn interview-preparation resources. No LinkedIn posts or account data are fetched."
                     sources[k]={"status":"community","lastAttempt":stamp,"lastSuccess":stamp,"detail":detail,"rows":list(by_url.values())}
                 else:
-                    sources[k]={"status":"updated","lastAttempt":stamp,"lastSuccess":stamp,"detail":"Public metadata refresh successful"+("; limited search, not all GitHub repositories" if k=="gh" else ""),"rows":list(by_url.values())}
+                    sources[k]={"status":"updated","lastAttempt":stamp,"lastSuccess":stamp,"detail":DIRECT_DETAILS.get(k,"Public metadata refresh successful"+("; limited search, not all GitHub repositories" if k=="gh" else "")),"rows":list(by_url.values())}
             except Exception as e:
                 # Error types only: don't log URL credentials or server HTML.
                 sources[k]={"status":"stale" if was.get("rows") else "unavailable","lastAttempt":stamp,"lastSuccess":was.get("lastSuccess"),"detail":("Community discovery" if k in COMMUNITY_QUERIES else "Public source")+" unavailable ("+type(e).__name__+"); last good catalog retained.","rows":was.get("rows",[])}

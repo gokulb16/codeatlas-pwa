@@ -51,3 +51,40 @@ assert all(updated["sources"][k]["lastSuccess"] for k in fixtures)
 stale=r.collect(updated,{"lc":fail})
 assert stale["sources"]["lc"]["status"]=="stale" and stale["sources"]["lc"]["rows"]==fixtures["lc"]
 print("PASS: all 5 community adapters, appropriate attribution, license controls, strict URL parsing, no LinkedIn content requests, and failure retention")
+
+# New official API and first-party manifest adapters.
+dmoj_pages={
+ 1:{"data":{"page_index":1,"has_more":True,"objects":[{"code":"a","name":"Array Sum","points":3,"types":["data structures"],"group":"Training","is_public":True},{"code":"private","name":"Private","is_public":False}]}},
+ 2:{"data":{"page_index":2,"has_more":False,"objects":[{"code":"b","name":"Graph Paths","points":20,"types":["graphs"]},{"code":"a","name":"Duplicate"}]}}
+}
+dm=r.dmoj(lambda page:dmoj_pages[page])
+assert len(dm)==2 and dm[0]["difficulty"]=="Easy" and dm[1]["difficulty"]=="Hard"
+assert dm[1]["url"]=="https://dmoj.ca/problem/b" and "Graphs" in dm[1]["tags"]
+try:
+    r.dmoj(lambda page:{"data":{"page_index":1,"has_more":True,"objects":[]}})
+    raise AssertionError("invalid page should fail closed")
+except ValueError:pass
+yu=r.yukicoder([{"No":123,"Title":"Example","Level":2.5,"Tags":"math, graph"},{"No":0,"Title":"Hidden"}])
+assert len(yu)==1 and yu[0]["difficulty"]=="Medium" and yu[0]["url"]=="https://yukicoder.me/problems/no/123"
+ex=r.exercism_track("python",{"slug":"python","active":True,"exercises":{
+  "practice":[{"slug":"example","name":"Example","difficulty":7,"practices":["for-loops"],"status":"active"},{"slug":"retired","name":"Retired","status":"deprecated"}],
+  "concept":[{"slug":"intro","name":"Intro","concepts":["lists"],"status":"beta"},{"slug":"draft","name":"Draft","status":"wip"}]}})
+assert len(ex)==2 and ex[0]["id"]=="ex:python:example" and ex[0]["difficulty"]=="Medium" and "Loops" in ex[0]["tags"]
+assert ex[1]["difficulty"]=="Unrated" and "Arrays" in ex[1]["tags"]
+ex_all=r.exercism(lambda track:{"slug":track,"active":True,"exercises":{"practice":[{"slug":"sample","name":"Sample","difficulty":1}]}})
+assert len(ex_all)==len(r.EXERCISM_TRACKS)==16 and len({p["url"] for p in ex_all})==16
+yl=r.library_checker('[[categories]]\nname="Graph"\nproblems=["shortest_path","bad/path"]')
+assert len(yl)==1 and yl[0]["tags"]==["Graphs"] and yl[0]["url"]=="https://judge.yosupo.jp/problem/shortest_path"
+def euler_html(ids):
+    return ''.join(f'<a href="problem={n}">Task {n}</a>' for n in ids)
+pe=r.project_euler(lambda url:euler_html(range(51,61)) if url.endswith("recent") else euler_html(range(1,51)))
+assert len(pe)==60 and pe[0]["url"]=="https://projecteuler.net/problem=51"
+try:
+    r.project_euler(lambda url:(_ for _ in ()).throw(AssertionError("must not fetch")),allowed=lambda url:False)
+    raise AssertionError("robots policy must be enforced")
+except PermissionError:pass
+s=r.collect({"sources":{"dm":{"rows":dm,"lastSuccess":"last-good"}}},{"dm":fail,"yu":lambda:yu,"ex":lambda:ex,"yl":lambda:yl,"pe":lambda:pe})
+assert s["sources"]["dm"]["status"]=="stale" and s["sources"]["dm"]["rows"]==dm
+for source in ("yu","ex","yl","pe"):
+    assert s["sources"][source]["status"]=="updated" and s["sources"][source]["rows"]
+print("PASS: five new direct/official sources, bot-policy checks, pagination, language tags, difficulty, active-only exercises and last-good retention")

@@ -14,7 +14,9 @@ const win={scrollTo(){},matchMedia(){return {matches:false,addEventListener(){}}
 const context=vm.createContext({document:doc,window:win,navigator:{},localStorage:{getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)},URL,console,crypto:globalThis.crypto,setTimeout:()=>0,clearTimeout(){},confirm:()=>true,Blob,location:{reload(){}}});
 for(const f of ['catalog.js','app.js','practice.js','local-ai.js'])vm.runInContext(fs.readFileSync(new URL(f,app),'utf8'),context,{filename:f});
 const run=s=>vm.runInContext(s,context);
-assert.equal(elements.get('stat-count').textContent,180);
+assert.equal(elements.get('stat-count').textContent,180+run('officialSeed.length'));
+assert.equal(run('officialSeed.length'),2304);
+assert.equal(elements.get('source-count').textContent,13);
 assert.equal(run('catalog.length'),198);
 run("doSearch('Binary Search')");assert.match(elements.get('results-title').textContent,/Binary Search/);assert.ok(run('filtered().length')>0);
 assert.ok(run("filtered().every(p=>p.tags.includes('Binary Search')||norm(p.title).includes('binary search'))"));
@@ -28,7 +30,20 @@ assert.ok(run("applyHourlySnapshot({version:1,generatedAt:'2026-12-30T18:00:00Z'
 assert.equal(run("allItems().find(x=>x.source==='lc'&&x.title==='Two Sum').difficulty"),'Easy');
 assert.equal(run("allItems().filter(x=>x.url==='https://github.com/example/repo').length"),2);
 run("renderLiveStatus()");assert.match(elements.get('live-status').innerHTML,/Community updated/);
-assert.match(html,/id="practice-view"/);assert.match(html,/id="ai-view"/);
+assert.match(html,/id="practice-view"/);
+assert.equal(run("parse('Exercism Python Loops').platform"),'ex');
+assert.equal(run("parse('Library Checker Graphs').platform"),'yl');
+assert.equal(run("parse('Project Euler Math').platform"),'pe');
+assert.equal(run("questionKey('ex','https://exercism.org/tracks/python/exercises/leap')"),'ex:python:leap');
+assert.equal(run("questionKey('dm','https://dmoj.ca/problem/aplusb')"),'dm:aplusb');
+assert.equal(run("questionKey('yu','https://yukicoder.me/problems/no/5')"),'yu:5');
+assert.equal(run("questionKey('yl','https://judge.yosupo.jp/problem/aplusb')"),'yl:aplusb');
+assert.equal(run("questionKey('pe','https://projecteuler.net/problem=12')"),'pe:12');
+assert.equal(run("Object.keys(parseImported('pe','https://projecteuler.net/problem=12 https://evil.org/problem=12')).length"),1);
+assert.ok(run("allItems().filter(p=>p.source==='ex').length>2000"));
+run("doSearch('Exercism Python')");assert.ok(run("filtered().length>100 && filtered().every(p=>p.source==='ex')"));
+run("applyHourlySnapshot({version:1,generatedAt:'2026-12-30T18:02:00Z',sources:{ex:{status:'updated',rows:[{id:'ex:python:sample',source:'ex',title:'New Sample',url:'https://exercism.org/tracks/python/exercises/sample',difficulty:'Easy',tags:['Python'],kind:'problem',origin:'Official Exercism catalog'}]}}})");
+assert.equal(run("allItems().filter(p=>p.source==='ex').length"),1);assert.match(html,/id="ai-view"/);
 assert.equal([...fs.readFileSync(new URL('practice.js',app),'utf8').matchAll(/^\['[^']+','[^']+','(?:Easy|Medium|Hard)'/gm)].length,28);
 const sw=fs.readFileSync(new URL('sw.js',app),'utf8');
 const handlers={};let assets,claimed=false;
@@ -38,4 +53,4 @@ let work;handlers.install({waitUntil:x=>work=x});await work;assert.equal(assets.
 handlers.activate({waitUntil:x=>work=x});await work;assert.ok(claimed);
 handlers.fetch({request:{url:'https://example.github.io/codeatlas/',method:'GET',mode:'navigate'},respondWith:x=>work=x});assert.equal((await work).offline,true);
 let intercepted=false;handlers.fetch({request:{url:'http://127.0.0.1:11434/api/tags',method:'GET'},respondWith:()=>intercepted=true});assert.equal(intercepted,false);
-console.log('PASS: initial DOM render, 198 catalog entries (180 problems), topic search, saved/solved state, profile import, 28 exercises, shell pre-cache, offline navigation cache and API cache exclusion.');
+console.log('PASS: initial DOM render, starter catalog plus 2304 first-party exercises, topic search, saved/solved state, profile import, 28 exercises, shell pre-cache, offline navigation cache and API cache exclusion.');

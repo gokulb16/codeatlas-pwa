@@ -27,6 +27,11 @@ function questionKey(source,url){
   }
   if(source==='gfg'&&(m=path.match(/^\/problems\/([a-z0-9_-]+)/i)))return 'gfg:'+m[1].toLowerCase();
   if(source==='cs'&&(m=path.match(/^\/problemset\/task\/(\d+)/)))return 'cs:'+m[1];
+  if(source==='dm'&&u.hostname==='dmoj.ca'&&(m=path.match(/^\/problem\/([a-z0-9_-]+)\/?$/i)))return 'dm:'+m[1];
+  if(source==='yu'&&u.hostname==='yukicoder.me'&&(m=path.match(/^\/problems\/no\/(\d+)\/?$/)))return 'yu:'+m[1];
+  if(source==='ex'&&u.hostname==='exercism.org'&&(m=path.match(/^\/tracks\/([a-z0-9-]+)\/exercises\/([a-z0-9-]+)(?:\/[^/]+)?\/?$/)))return 'ex:'+m[1]+':'+m[2];
+  if(source==='yl'&&u.hostname==='judge.yosupo.jp'&&(m=path.match(/^\/problem\/([a-z0-9_]+)\/?$/)))return 'yl:'+m[1];
+  if(source==='pe'&&u.hostname==='projecteuler.net'&&(m=path.match(/^\/problem=(\d+)\/?$/)))return 'pe:'+m[1];
  }catch{}
  return '';
 }
@@ -74,7 +79,7 @@ function setManual(p,mode){
 function parseImported(source,text){
  const records={},urls=text.match(/https?:\/\/[^\s,"'<>]+/g)||[];
  for(let url of urls){
-  url=url.replace(/[)\];.]+$/,'');try{let u=new URL(url);const allowed={lc:['leetcode.com','www.leetcode.com'],cc:['codechef.com','www.codechef.com'],hr:['hackerrank.com','www.hackerrank.com'],cf:['codeforces.com','www.codeforces.com'],gfg:['geeksforgeeks.org','www.geeksforgeeks.org'],cs:['cses.fi','www.cses.fi']}[source];if(!allowed?.includes(u.hostname))continue;const k=questionKey(source,url);if(!k)continue;const slug=k.split(':')[1];const title=slug.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());records[k]={source,title,url:u.href.replace(/^http:/,'https:'),difficulty:'Unrated',tags:[]};}catch{}
+  url=url.replace(/[)\];.]+$/,'');try{let u=new URL(url);const allowed={lc:['leetcode.com','www.leetcode.com'],cc:['codechef.com','www.codechef.com'],hr:['hackerrank.com','www.hackerrank.com'],cf:['codeforces.com','www.codeforces.com'],gfg:['geeksforgeeks.org','www.geeksforgeeks.org'],cs:['cses.fi','www.cses.fi'],dm:['dmoj.ca'],yu:['yukicoder.me'],ex:['exercism.org'],yl:['judge.yosupo.jp'],pe:['projecteuler.net']}[source];if(!allowed?.includes(u.hostname))continue;const k=questionKey(source,url);if(!k)continue;const slug=k.split(':').at(-1);const title=slug.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());records[k]={source,title,url:u.href.replace(/^http:/,'https:'),difficulty:'Unrated',tags:[]};}catch{}
  }
  return records;
 }
@@ -111,7 +116,7 @@ const phrase=(hay,needle)=>(' '+hay+' ').includes(' '+needle+' ');
 const tagKey=t=>aliases[norm(t)]||({ 'array':'Arrays','hash table':'Hashing','linked list':'Linked Lists','tree':'Trees','graph':'Graphs','heap priority queue':'Heaps','stack':'Stacks & Queues','queue':'Stacks & Queues','depth first search':'DFS','breadth first search':'BFS','bitmask':'Bit Manipulation','sorting':'Sorting','sortings':'Sorting','dp':'Dynamic Programming','strings':'Strings','number theory':'Number Theory','binary search tree':'Binary Search Tree','binary tree':'Trees','hashing':'Hashing','data structures':'Data Structures','shortest paths':'Shortest Path','dfs and similar':'DFS','sortings':'Sorting','bitmasks':'Bit Manipulation','intro':'Introduction'}[norm(t)])||t;
 const relatedTags={ 'BFS':['Graphs'], 'DFS':['Graphs'], 'Binary Search Tree':['Trees'], 'Shortest Path':['Graphs'], 'Dijkstra':['Shortest Path','Graphs'], 'Matrix':['Arrays'], 'Prefix Sum':['Arrays'], 'Constructors':['OOP','Classes and Objects'], 'Classes and Objects':['OOP'] };
 const normalizeTags=tags=>[...new Set((Array.isArray(tags)?tags:[]).flatMap(t=>{const k=tagKey(t);return [k,...(relatedTags[k]||[])]}))];
-const nameToSource={'leetcode':'lc','codechef':'cc','hackerrank':'hr','codeforces':'cf','geeksforgeeks':'gfg','gfg':'gfg','github':'gh','linkedin':'li','cses':'cs'};
+const nameToSource={'leetcode':'lc','codechef':'cc','hackerrank':'hr','codeforces':'cf','geeksforgeeks':'gfg','gfg':'gfg','github':'gh','linkedin':'li','cses':'cs','dmoj':'dm','yukicoder':'yu','exercism':'ex','library checker':'yl','project euler':'pe'};
 
 const guides={
  'Arrays':'Start with linear scans, then practice hashing and two-pointer techniques.',
@@ -151,7 +156,7 @@ function parse(q){
 function canonicalUrl(url){try{const u=new URL(url);return u.hostname.replace(/^www\./,'')+u.pathname.replace(/\/$/,'')}catch{return url}}
 function allItems(){
  if(renderMemo)return renderMemo;const m=new Map(),byurl=new Map();
- for(const p of [...catalog,...storage.custom,...Object.values(storage.saved),...Object.values(storage.solved),...syncedRows(),...Object.values(fullCatalog).flatMap(x=>x.rows||[]),...Object.values(liveBySource).flat(),...github]){
+ for(const p of [...catalog,...officialSeed.filter(p=>!fullCatalog[p.source]?.rows?.length),...storage.custom,...Object.values(storage.saved),...Object.values(storage.solved),...syncedRows(),...Object.values(fullCatalog).flatMap(x=>x.rows||[]),...Object.values(liveBySource).flat(),...github]){
   if(!p?.id||!safeURL(p.url))continue;
   const key=questionKey(p.source,p.url)||(p.kind==='resource'?p.source+':':'')+canonicalUrl(p.url),old=byurl.get(key);
   const metadata=old&&(/history/i.test(p.origin)||/^Community link/.test(p.origin))?{...p,...old}:p;
@@ -196,7 +201,7 @@ function row(p){
  const action=info.synced?'<span class="sync-check" title="Confirmed by your history">✓</span>':isProblem?'<button class="icon-button '+(solved?'solved':'')+'" data-action="solve" data-id="'+esc(p.id)+'" title="'+(solved?'Mark unsolved':'Mark solved')+'" aria-label="'+(solved?'Mark unsolved':'Mark solved')+'" aria-pressed="'+solved+'">'+(solved?'●':'✓')+'</button>':'';
  return '<div class="problem-row"><div>'+openLink(p.url,esc(p.title),'problem-name')+'<div class="tags">'+status+p.tags.slice(0,3).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+(p.origin!=='Starter index'?'<span class="tag">'+esc(p.origin)+'</span>':'')+(p.providerMatch&&query&&norm(p.providerMatch)===norm(parse(query).text)?'<span class="tag" title="Returned by the platform keyword search">Provider match</span>':'')+'</div></div><div class="platform-cell" title="'+esc(src(p.source).name)+'">'+mark(p.source)+'<span>'+esc(src(p.source).name)+'</span></div><div class="difficulty '+p.difficulty.toLowerCase()+'">'+esc(difficultyLabel(p.difficulty))+'</div><div class="row-actions"><button class="icon-button '+(saved?'on':'')+'" data-action="save" data-id="'+esc(p.id)+'" aria-label="'+(saved?'Unsave':'Save')+' '+esc(p.title)+'" aria-pressed="'+saved+'" title="'+(saved?'Unsave':'Save')+'">'+(saved?'★':'☆')+'</button>'+action+'</div></div>';
 }
-function countStats(){const items=allItems();$('#stat-count').textContent=items.filter(p=>p.kind==='problem').length;$('#stat-saved').textContent=Object.keys(storage.saved).length;$('#nav-saved').textContent=Object.keys(storage.saved).length;$('#stat-solved').textContent=progressCounts(items).solved;$('#side-platforms').innerHTML=sources.map(s=>'<button class="side-source" data-source="'+s.id+'">'+mark(s.id)+'<span>'+esc(s.name)+'</span><span class="source-count">'+items.filter(p=>p.source===s.id).length+'</span></button>').join('')}
+function countStats(){const items=allItems();$('#source-count').textContent=sources.length;$('#source-total-label').textContent=sources.length+' platforms · One workspace';$('#stat-count').textContent=items.filter(p=>p.kind==='problem').length;$('#stat-saved').textContent=Object.keys(storage.saved).length;$('#nav-saved').textContent=Object.keys(storage.saved).length;$('#stat-solved').textContent=progressCounts(items).solved;$('#side-platforms').innerHTML=sources.map(s=>'<button class="side-source" data-source="'+s.id+'">'+mark(s.id)+'<span>'+esc(s.name)+'</span><span class="source-count">'+items.filter(p=>p.source===s.id).length+'</span></button>').join('')}
 function renderTopics(){const items=allItems(),p=parse(query);$('#topic-grid').innerHTML=topicList.slice(0,expanded?topicList.length:8).map((t,i)=>'<button class="topic '+(p.topics.includes(t)?'selected':'')+'" data-topic="'+esc(t)+'"><span class="ticon">'+(icons[i]||'·')+'</span><div><b>'+esc(t)+'</b><br><small>'+items.filter(p=>p.tags.includes(t)&&p.kind==='problem').length+' questions</small></div></button>').join('');$('#more-topics').textContent=expanded?'Show less':'All topics'}
 function renderFilters(){
  const p=parse(query),counts={},levels={All:0,Easy:0,Medium:0,Hard:0,Unrated:0},level=$('#difficulty').value,type=$('#type-filter').value;for(const item of allItems())if(matchScore(item,p)&&(!type||item.kind===type)&&statusPass(item)){if(!level||item.difficulty===level)counts[item.source]=(counts[item.source]||0)+1;if(selected==='all'||item.source===selected){levels.All++;if(Object.hasOwn(levels,item.difficulty)&&item.difficulty!=='All')levels[item.difficulty]++}}
@@ -237,7 +242,7 @@ let hourlySnapshot=null,hourlyCached=false,hourlyLoading=false,hourlyError=false
 const hourlyLabels={updated:'Updated',community:'Community updated',stale:'Last good snapshot',unavailable:'Unavailable',bundled:'Bundled only'};
 function renderLiveStatus(){
  const root=$('#live-status');if(!root)return;const counts={};for(const p of allItems())counts[p.source]=(counts[p.source]||0)+1;
- root.innerHTML=sources.map(s=>{let info=hourlySnapshot?.sources?.[s.id];let label=hourlyLabels[info?.status]||'Bundled only';return '<div class="live-source" title="'+esc(info?.detail||'Starter index')+'">'+mark(s.id)+'<span><b>'+esc(s.name)+'</b><small>'+(counts[s.id]||0)+' entries · '+esc(label)+'</small></span></div>'}).join('');
+ root.innerHTML=sources.map(s=>{let info=hourlySnapshot?.sources?.[s.id];let fallback=officialSeed.some(p=>p.source===s.id)&&!fullCatalog[s.id]?.rows?.length;let label=hourlyLabels[info?.status]||(fallback?'Initial official catalog':['dm','yu','pe'].includes(s.id)?'Awaiting first catalog update':'Bundled only');if(fallback&&info?.status==='unavailable')label+=' · initial catalog';return '<div class="live-source" title="'+esc(info?.detail||'Starter index')+'">'+mark(s.id)+'<span><b>'+esc(s.name)+'</b><small>'+(counts[s.id]||0)+' entries · '+esc(label)+'</small></span></div>'}).join('');
 }
 function renderHourly(){
  const stamp=hourlySnapshot?.generatedAt,good=stamp&&!Number.isNaN(Date.parse(stamp));
