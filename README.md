@@ -6,7 +6,7 @@ In Microsoft Edge or Chrome, open the hosted URL and choose **Install app** from
 
 ## Automatic catalog updates
 
-The GitHub Actions workflow schedules a refresh at 23 minutes past every UTC hour (53 minutes past the hour in India). It collects public metadata, commits the snapshot, builds a PWA, and publishes it through GitHub Pages. The app checks the public snapshot when opened, regained focus, reconnected, and every five minutes while visible. The last good cached snapshot is available offline.
+GitHub Actions performs a freshness check every ten minutes and runs the full collector once the latest repository snapshot is at least 45 minutes old (roughly hourly, with a safety margin). If the repository data is fresh but the GitHub Pages snapshot is older or cannot be verified, it retries publication without repeating the collector. Checks and refreshes are best effort: GitHub can delay or drop scheduled events. On a due refresh, it collects public metadata, commits the snapshot, builds a PWA, and publishes it through GitHub Pages. The app checks the public snapshot when opened, regained focus, reconnected, and every five minutes while visible. The last good cached snapshot is available offline.
 
 - **Codeforces**: official public problemset API, problem names, URLs and tags. Easy/Medium/Hard are CodeAtlas's approximate rating bands (≤1200 / 1300–1900 / >1900); missing ratings are Unrated.
 - **CSES**: public task index, respecting robots.txt, with section tags and unrated tasks.
@@ -42,3 +42,8 @@ python3 scripts/prepare_pages.py
 ```
 
 The Pages workflow uses GitHub's built-in token and GitHub-hosted runner. No paid LLM key, additional server, or ongoing ChatGPT session is required. GitHub Pages must be set to GitHub Actions as the source.
+
+
+### Verify automatic updates
+
+Open the repository's **Actions** tab, select the hourly workflow, and open a run marked **Scheduled**. The run summary and **Check data freshness** log show whether a full refresh was due or the data was still fresh. The **Latest data snapshot** step records the snapshot timestamp in UTC and IST. On a refresh run, check that the data commit and Pages deployment both succeeded. A green freshness-only run does not mean new data was collected. You can select **Run workflow** to force a refresh. Compare timestamps in the snapshot's commit history; scheduling does not guarantee exact 60-minute intervals.

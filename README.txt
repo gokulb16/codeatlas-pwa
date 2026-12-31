@@ -8,7 +8,8 @@ The live app downloads the hourly public catalog and works offline after
 the cache is ready. No ChatGPT, account, or subscription is required.
 Internet is necessary to receive new catalog data.
 
-The GitHub Actions workflow schedules hourly direct updates for Codeforces,
+The GitHub Actions workflow checks freshness every ten minutes and refreshes
+roughly hourly with a 45-minute due threshold. It collects public metadata for Codeforces,
 CSES and GitHub, and community discovery for LeetCode, CodeChef, HackerRank,
 GeeksforGeeks and LinkedIn interview resources via the GitHub API. The latter
 five are NOT direct or complete provider catalogs. No target-site crawling.
